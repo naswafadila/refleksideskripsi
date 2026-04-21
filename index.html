@@ -1,0 +1,297 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, collection, addDoc, onSnapshot, query, serverTimestamp } from 'firebase/firestore';
+import { Heart, Send, User, BookOpen, MessageCircle, Star, BarChart2, CheckCircle2 } from 'lucide-react';
+
+// Konfigurasi Firebase (Disediakan oleh environment)
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'refleksi-kelas5';
+
+const MOODS = [
+  { id: 'happy', emoji: '😊', label: 'Senang', color: 'bg-pink-100 text-pink-600 border-pink-300' },
+  { id: 'neutral', emoji: '😐', label: 'Biasa', color: 'bg-teal-100 text-teal-600 border-teal-300' },
+  { id: 'sad', emoji: '😢', label: 'Sedih', color: 'bg-blue-100 text-blue-600 border-blue-300' },
+  { id: 'confused', emoji: '😕', label: 'Bingung', color: 'bg-yellow-100 text-yellow-600 border-yellow-300' },
+  { id: 'tired', emoji: '😫', label: 'Capek', color: 'bg-purple-100 text-purple-600 border-purple-300' }
+];
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [view, setView] = useState('home'); // 'home', 'form', 'admin', 'thanks'
+  const [submissions, setSubmissions] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  // Form State
+  const [formData, setFormData] = useState({
+    nama: '',
+    mood: '',
+    paham: '',
+    tidakPaham: '',
+    saran: '',
+    pesanPositif: ''
+  });
+
+  // 1. Initialize Auth
+  useEffect(() => {
+    const initAuth = async () => {
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => setUser(u));
+    return () => unsubscribe();
+  }, []);
+
+  // 2. Listen to Submissions (Admin View)
+  useEffect(() => {
+    if (!user) return;
+    const q = collection(db, 'artifacts', appId, 'public', 'data', 'refleksi');
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      // Sort manual by timestamp in memory (Rule 2)
+      const sorted = data.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      setSubmissions(sorted);
+    }, (err) => console.error(err));
+    return () => unsubscribe();
+  }, [user]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!user || !formData.nama || !formData.mood) return;
+
+    setLoading(true);
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'refleksi'), {
+        ...formData,
+        userId: user.uid,
+        createdAt: serverTimestamp()
+      });
+      setView('thanks');
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const renderHome = () => (
+    <div className="flex flex-col items-center justify-center min-h-[80vh] text-center p-6 bg-pink-50">
+      <div className="mb-6 relative">
+        <div className="w-32 h-32 bg-pink-200 rounded-full flex items-center justify-center animate-bounce">
+           <BookOpen size={64} className="text-pink-500" />
+        </div>
+        <Heart className="absolute -top-2 -right-2 text-red-400 fill-red-400 animate-pulse" />
+      </div>
+      <h1 className="text-3xl font-bold text-pink-600 mb-4 font-serif">Surat Perjalanan Belajarku</h1>
+      <p className="text-gray-600 mb-8 max-w-md">Halo anak-anak hebat! Yuk, ceritakan perasaan dan apa yang kalian pelajari hari ini kepada Ibu Naswa.</p>
+      
+      <div className="space-y-4 w-full max-w-xs">
+        <button 
+          onClick={() => setView('form')}
+          className="w-full py-4 bg-pink-500 text-white rounded-2xl font-bold text-lg shadow-lg hover:bg-pink-600 transition-all transform hover:scale-105 active:scale-95 flex items-center justify-center gap-2"
+        >
+          Mulai Refleksi <Send size={20} />
+        </button>
+        <button 
+          onClick={() => setView('admin')}
+          className="w-full py-2 text-pink-400 font-medium flex items-center justify-center gap-2"
+        >
+          <BarChart2 size={16} /> Lihat Dashboard Guru
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderForm = () => (
+    <div className="max-w-2xl mx-auto p-4 md:p-8 bg-white min-h-screen shadow-inner">
+      <header className="mb-8 flex items-center justify-between">
+        <button onClick={() => setView('home')} className="text-pink-500 font-bold">← Kembali</button>
+        <h2 className="text-xl font-bold text-pink-600">Refleksi Hari Ini</h2>
+        <div className="w-8"></div>
+      </header>
+
+      <form onSubmit={handleSubmit} className="space-y-8">
+        {/* Identitas */}
+        <section>
+          <label className="block text-gray-700 font-bold mb-2 flex items-center gap-2">
+            <User size={18} className="text-pink-400" /> Siapa namamu?
+          </label>
+          <input 
+            required
+            type="text"
+            className="w-full p-4 border-2 border-pink-100 rounded-xl focus:border-pink-400 outline-none transition-all"
+            placeholder="Ketik nama lengkapmu di sini..."
+            value={formData.nama}
+            onChange={e => setFormData({...formData, nama: e.target.value})}
+          />
+        </section>
+
+        {/* Mood Meter */}
+        <section>
+          <label className="block text-gray-700 font-bold mb-4">Bagaimana perasaanmu hari ini?</label>
+          <div className="grid grid-cols-5 gap-2">
+            {MOODS.map(m => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setFormData({...formData, mood: m.id})}
+                className={`flex flex-col items-center p-3 rounded-2xl border-2 transition-all ${
+                  formData.mood === m.id ? `${m.color} scale-110 shadow-md` : 'border-gray-50 grayscale hover:grayscale-0'
+                }`}
+              >
+                <span className="text-3xl mb-1">{m.emoji}</span>
+                <span className="text-[10px] font-bold uppercase">{m.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Pertanyaan Refleksi */}
+        <div className="space-y-6">
+          <section>
+            <label className="block text-gray-700 font-bold mb-2">Apa yang aku pahami hari ini?</label>
+            <textarea 
+              className="w-full p-4 border-2 border-teal-50 rounded-xl focus:border-teal-300 outline-none h-24"
+              placeholder="Tulis materi yang sudah kamu mengerti..."
+              value={formData.paham}
+              onChange={e => setFormData({...formData, paham: e.target.value})}
+            />
+          </section>
+
+          <section>
+            <label className="block text-gray-700 font-bold mb-2">Apa yang belum aku pahami?</label>
+            <textarea 
+              className="w-full p-4 border-2 border-yellow-50 rounded-xl focus:border-yellow-300 outline-none h-24"
+              placeholder="Jangan takut bertanya, tulis di sini ya..."
+              value={formData.tidakPaham}
+              onChange={e => setFormData({...formData, tidakPaham: e.target.value})}
+            />
+          </section>
+
+          <section>
+            <label className="block text-gray-700 font-bold mb-2">Saran untuk Ibu Naswa:</label>
+            <textarea 
+              className="w-full p-4 border-2 border-blue-50 rounded-xl focus:border-blue-300 outline-none h-24"
+              placeholder="Ibu Naswa harus gimana ya besok?..."
+              value={formData.saran}
+              onChange={e => setFormData({...formData, saran: e.target.value})}
+            />
+          </section>
+
+          <section>
+            <label className="block text-gray-700 font-bold mb-2">Tulis satu kalimat positif untuk hari ini!</label>
+            <div className="relative">
+              <Star className="absolute left-3 top-4 text-yellow-400" size={20} />
+              <input 
+                type="text"
+                className="w-full p-4 pl-10 border-2 border-pink-50 rounded-xl focus:border-pink-300 outline-none"
+                placeholder="Semangat belajarnya!..."
+                value={formData.pesanPositif}
+                onChange={e => setFormData({...formData, pesanPositif: e.target.value})}
+              />
+            </div>
+          </section>
+        </div>
+
+        <button 
+          disabled={loading || !formData.mood || !formData.nama}
+          className="w-full py-4 bg-pink-500 text-white rounded-2xl font-bold text-xl shadow-lg disabled:bg-gray-300"
+        >
+          {loading ? 'Mengirim...' : 'Kirim ke Ibu Naswa ✨'}
+        </button>
+      </form>
+    </div>
+  );
+
+  const renderAdmin = () => (
+    <div className="p-6 bg-slate-50 min-h-screen">
+      <header className="flex justify-between items-center mb-8">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">Dashboard Ibu Naswa</h1>
+          <p className="text-slate-500 text-sm">Total: {submissions.length} anak sudah mengisi</p>
+        </div>
+        <button onClick={() => setView('home')} className="px-4 py-2 bg-white border rounded-lg text-slate-600">Ke Beranda</button>
+      </header>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {submissions.map((item) => {
+          const mood = MOODS.find(m => m.id === item.mood);
+          return (
+            <div key={item.id} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+              <div className="flex justify-between items-start mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center font-bold text-slate-600 capitalize">
+                    {item.nama?.charAt(0)}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-800 leading-none">{item.nama}</h3>
+                    <span className="text-[10px] text-slate-400 uppercase tracking-widest">Baru Saja</span>
+                  </div>
+                </div>
+                <span className="text-2xl" title={mood?.label}>{mood?.emoji}</span>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="p-2 bg-teal-50 rounded-lg">
+                  <p className="text-[10px] font-bold text-teal-600 uppercase mb-1">Paham:</p>
+                  <p className="text-slate-700 italic">"{item.paham || '-'}"</p>
+                </div>
+                <div className="p-2 bg-yellow-50 rounded-lg">
+                  <p className="text-[10px] font-bold text-yellow-600 uppercase mb-1">Bingung:</p>
+                  <p className="text-slate-700 italic">"{item.tidakPaham || '-'}"</p>
+                </div>
+                <div className="p-2 bg-blue-50 rounded-lg">
+                  <p className="text-[10px] font-bold text-blue-600 uppercase mb-1">Saran:</p>
+                  <p className="text-slate-700">"{item.saran || '-'}"</p>
+                </div>
+                <div className="pt-2 border-t flex items-center gap-2 text-pink-500 font-medium italic">
+                  <MessageCircle size={14} /> "{item.pesanPositif}"
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {submissions.length === 0 && (
+          <div className="col-span-full py-20 text-center text-slate-400">
+            Belum ada anak yang mengisi refleksi hari ini.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderThanks = () => (
+    <div className="flex flex-col items-center justify-center min-h-screen text-center p-6 bg-green-50">
+      <div className="w-24 h-24 bg-green-100 text-green-500 rounded-full flex items-center justify-center mb-6">
+        <CheckCircle2 size={48} />
+      </div>
+      <h1 className="text-2xl font-bold text-green-700 mb-2">Berhasil Terkirim!</h1>
+      <p className="text-green-600 mb-8">Terima kasih ya sudah jujur dan semangat belajarnya hari ini. Ibu Naswa bangga pada kalian!</p>
+      <button 
+        onClick={() => {
+          setFormData({ nama: '', mood: '', paham: '', tidakPaham: '', saran: '', pesanPositif: '' });
+          setView('home');
+        }}
+        className="px-8 py-3 bg-green-500 text-white rounded-xl font-bold"
+      >
+        Selesai
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-pink-50 font-sans selection:bg-pink-200">
+      {view === 'home' && renderHome()}
+      {view === 'form' && renderForm()}
+      {view === 'admin' && renderAdmin()}
+      {view === 'thanks' && renderThanks()}
+    </div>
+  );
+}
