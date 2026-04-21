@@ -1,297 +1,306 @@
-import React, { useState, useEffect } from 'react';
-import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
-import { getFirestore, collection, addDoc, onSnapshot, query, serverTimestamp } from 'firebase/firestore';
-import { Heart, Send, User, BookOpen, MessageCircle, Star, BarChart2, CheckCircle2 } from 'lucide-react';
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Refleksi Digital Kelas 5</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@400;600&display=swap');
 
-// Konfigurasi Firebase (Disediakan oleh environment)
-const firebaseConfig = JSON.parse(__firebase_config);
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'refleksi-kelas5';
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            min-height: 100vh;
+        }
 
-const MOODS = [
-  { id: 'happy', emoji: '😊', label: 'Senang', color: 'bg-pink-100 text-pink-600 border-pink-300' },
-  { id: 'neutral', emoji: '😐', label: 'Biasa', color: 'bg-teal-100 text-teal-600 border-teal-300' },
-  { id: 'sad', emoji: '😢', label: 'Sedih', color: 'bg-blue-100 text-blue-600 border-blue-300' },
-  { id: 'confused', emoji: '😕', label: 'Bingung', color: 'bg-yellow-100 text-yellow-600 border-yellow-300' },
-  { id: 'tired', emoji: '😫', label: 'Capek', color: 'bg-purple-100 text-purple-600 border-purple-300' }
-];
+        .header-font {
+            font-family: 'Fredoka One', cursive;
+        }
 
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [view, setView] = useState('home'); // 'home', 'form', 'admin', 'thanks'
-  const [submissions, setSubmissions] = useState([]);
-  const [loading, setLoading] = useState(false);
+        .emoji-card {
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+        }
 
-  // Form State
-  const [formData, setFormData] = useState({
-    nama: '',
-    mood: '',
-    paham: '',
-    tidakPaham: '',
-    saran: '',
-    pesanPositif: ''
-  });
+        .emoji-card:hover {
+            transform: scale(1.1);
+        }
 
-  // 1. Initialize Auth
-  useEffect(() => {
-    const initAuth = async () => {
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        await signInWithCustomToken(auth, __initial_auth_token);
-      } else {
-        await signInAnonymously(auth);
-      }
-    };
-    initAuth();
-    const unsubscribe = onAuthStateChanged(auth, (u) => setUser(u));
-    return () => unsubscribe();
-  }, []);
+        .emoji-card.selected {
+            border: 4px solid #4f46e5;
+            background-color: #eef2ff;
+        }
 
-  // 2. Listen to Submissions (Admin View)
-  useEffect(() => {
-    if (!user) return;
-    const q = collection(db, 'artifacts', appId, 'public', 'data', 'refleksi');
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      // Sort manual by timestamp in memory (Rule 2)
-      const sorted = data.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-      setSubmissions(sorted);
-    }, (err) => console.error(err));
-    return () => unsubscribe();
-  }, [user]);
+        .glass-morphism {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+        }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!user || !formData.nama || !formData.mood) return;
+        .floating-img {
+            animation: floating 3s ease-in-out infinite;
+        }
 
-    setLoading(true);
-    try {
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'refleksi'), {
-        ...formData,
-        userId: user.uid,
-        createdAt: serverTimestamp()
-      });
-      setView('thanks');
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+        @keyframes floating {
+            0% { transform: translate(0, 0px); }
+            50% { transform: translate(0, 15px); }
+            100% { transform: translate(0, -0px); }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
 
-  const renderHome = () => (
-    <div className="flex flex-col items-center justify-center min-h-[80vh] text-center p-6 bg-pink-50">
-      <div className="mb-6 relative">
-        <div className="w-32 h-32 bg-pink-200 rounded-full flex items-center justify-center animate-bounce">
-           <BookOpen size={64} className="text-pink-500" />
+    <div id="app" class="max-w-4xl mx-auto">
+        <!-- Tab Navigation (Hanya terlihat jika admin/guru) -->
+        <div class="flex justify-center mb-6 space-x-4">
+            <button onclick="switchTab('siswa')" id="tab-siswa" class="px-6 py-2 rounded-full bg-indigo-600 text-white font-bold shadow-lg">Mode Siswa</button>
+            <button onclick="switchTab('guru')" id="tab-guru" class="px-6 py-2 rounded-full bg-white text-gray-700 font-bold shadow-md">Mode Guru</button>
         </div>
-        <Heart className="absolute -top-2 -right-2 text-red-400 fill-red-400 animate-pulse" />
-      </div>
-      <h1 className="text-3xl font-bold text-pink-600 mb-4 font-serif">Surat Perjalanan Belajarku</h1>
-      <p className="text-gray-600 mb-8 max-w-md">Halo anak-anak hebat! Yuk, ceritakan perasaan dan apa yang kalian pelajari hari ini kepada Ibu Naswa.</p>
-      
-      <div className="space-y-4 w-full max-w-xs">
-        <button 
-          onClick={() => setView('form')}
-          className="w-full py-4 bg-pink-500 text-white rounded-2xl font-bold text-lg shadow-lg hover:bg-pink-600 transition-all transform hover:scale-105 active:scale-95 flex items-center justify-center gap-2"
-        >
-          Mulai Refleksi <Send size={20} />
-        </button>
-        <button 
-          onClick={() => setView('admin')}
-          className="w-full py-2 text-pink-400 font-medium flex items-center justify-center gap-2"
-        >
-          <BarChart2 size={16} /> Lihat Dashboard Guru
-        </button>
-      </div>
-    </div>
-  );
 
-  const renderForm = () => (
-    <div className="max-w-2xl mx-auto p-4 md:p-8 bg-white min-h-screen shadow-inner">
-      <header className="mb-8 flex items-center justify-between">
-        <button onClick={() => setView('home')} className="text-pink-500 font-bold">← Kembali</button>
-        <h2 className="text-xl font-bold text-pink-600">Refleksi Hari Ini</h2>
-        <div className="w-8"></div>
-      </header>
-
-      <form onSubmit={handleSubmit} className="space-y-8">
-        {/* Identitas */}
-        <section>
-          <label className="block text-gray-700 font-bold mb-2 flex items-center gap-2">
-            <User size={18} className="text-pink-400" /> Siapa namamu?
-          </label>
-          <input 
-            required
-            type="text"
-            className="w-full p-4 border-2 border-pink-100 rounded-xl focus:border-pink-400 outline-none transition-all"
-            placeholder="Ketik nama lengkapmu di sini..."
-            value={formData.nama}
-            onChange={e => setFormData({...formData, nama: e.target.value})}
-          />
-        </section>
-
-        {/* Mood Meter */}
-        <section>
-          <label className="block text-gray-700 font-bold mb-4">Bagaimana perasaanmu hari ini?</label>
-          <div className="grid grid-cols-5 gap-2">
-            {MOODS.map(m => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setFormData({...formData, mood: m.id})}
-                className={`flex flex-col items-center p-3 rounded-2xl border-2 transition-all ${
-                  formData.mood === m.id ? `${m.color} scale-110 shadow-md` : 'border-gray-50 grayscale hover:grayscale-0'
-                }`}
-              >
-                <span className="text-3xl mb-1">{m.emoji}</span>
-                <span className="text-[10px] font-bold uppercase">{m.label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Pertanyaan Refleksi */}
-        <div className="space-y-6">
-          <section>
-            <label className="block text-gray-700 font-bold mb-2">Apa yang aku pahami hari ini?</label>
-            <textarea 
-              className="w-full p-4 border-2 border-teal-50 rounded-xl focus:border-teal-300 outline-none h-24"
-              placeholder="Tulis materi yang sudah kamu mengerti..."
-              value={formData.paham}
-              onChange={e => setFormData({...formData, paham: e.target.value})}
-            />
-          </section>
-
-          <section>
-            <label className="block text-gray-700 font-bold mb-2">Apa yang belum aku pahami?</label>
-            <textarea 
-              className="w-full p-4 border-2 border-yellow-50 rounded-xl focus:border-yellow-300 outline-none h-24"
-              placeholder="Jangan takut bertanya, tulis di sini ya..."
-              value={formData.tidakPaham}
-              onChange={e => setFormData({...formData, tidakPaham: e.target.value})}
-            />
-          </section>
-
-          <section>
-            <label className="block text-gray-700 font-bold mb-2">Saran untuk Ibu Naswa:</label>
-            <textarea 
-              className="w-full p-4 border-2 border-blue-50 rounded-xl focus:border-blue-300 outline-none h-24"
-              placeholder="Ibu Naswa harus gimana ya besok?..."
-              value={formData.saran}
-              onChange={e => setFormData({...formData, saran: e.target.value})}
-            />
-          </section>
-
-          <section>
-            <label className="block text-gray-700 font-bold mb-2">Tulis satu kalimat positif untuk hari ini!</label>
-            <div className="relative">
-              <Star className="absolute left-3 top-4 text-yellow-400" size={20} />
-              <input 
-                type="text"
-                className="w-full p-4 pl-10 border-2 border-pink-50 rounded-xl focus:border-pink-300 outline-none"
-                placeholder="Semangat belajarnya!..."
-                value={formData.pesanPositif}
-                onChange={e => setFormData({...formData, pesanPositif: e.target.value})}
-              />
+        <!-- Bagian SISWA -->
+        <div id="view-siswa" class="space-y-6">
+            <div class="text-center mb-8">
+                <img src="https://api.dicebear.com/7.x/bottts/svg?seed=school" alt="Robot" class="w-24 h-24 mx-auto floating-img mb-4">
+                <h1 class="header-font text-4xl text-indigo-700 mb-2">Halo Sahabat Kelas 5! 👋</h1>
+                <p class="text-gray-600 text-lg">Bagaimana perasaanmu setelah belajar hari ini?</p>
             </div>
-          </section>
-        </div>
 
-        <button 
-          disabled={loading || !formData.mood || !formData.nama}
-          className="w-full py-4 bg-pink-500 text-white rounded-2xl font-bold text-xl shadow-lg disabled:bg-gray-300"
-        >
-          {loading ? 'Mengirim...' : 'Kirim ke Ibu Naswa ✨'}
-        </button>
-      </form>
-    </div>
-  );
+            <div class="glass-morphism p-8 shadow-xl border-t-8 border-indigo-500">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <!-- Senang -->
+                    <div onclick="selectEmoji('senang', this)" class="emoji-card p-6 text-center bg-green-50 rounded-2xl border-2 border-transparent">
+                        <div class="text-6xl mb-2">😊</div>
+                        <p class="font-bold text-green-700">Senang Banget!</p>
+                    </div>
+                    <!-- Biasa -->
+                    <div onclick="selectEmoji('biasa', this)" class="emoji-card p-6 text-center bg-yellow-50 rounded-2xl border-2 border-transparent">
+                        <div class="text-6xl mb-2">😐</div>
+                        <p class="font-bold text-yellow-700">Biasa Saja</p>
+                    </div>
+                    <!-- Sedih -->
+                    <div onclick="selectEmoji('sedih', this)" class="emoji-card p-6 text-center bg-red-50 rounded-2xl border-2 border-transparent">
+                        <div class="text-6xl mb-2">😢</div>
+                        <p class="font-bold text-red-700">Kurang Bersemangat</p>
+                    </div>
+                </div>
 
-  const renderAdmin = () => (
-    <div className="p-6 bg-slate-50 min-h-screen">
-      <header className="flex justify-between items-center mb-8">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Dashboard Ibu Naswa</h1>
-          <p className="text-slate-500 text-sm">Total: {submissions.length} anak sudah mengisi</p>
-        </div>
-        <button onClick={() => setView('home')} className="px-4 py-2 bg-white border rounded-lg text-slate-600">Ke Beranda</button>
-      </header>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {submissions.map((item) => {
-          const mood = MOODS.find(m => m.id === item.mood);
-          return (
-            <div key={item.id} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-              <div className="flex justify-between items-start mb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-slate-100 rounded-full flex items-center justify-center font-bold text-slate-600 capitalize">
-                    {item.nama?.charAt(0)}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-800 leading-none">{item.nama}</h3>
-                    <span className="text-[10px] text-slate-400 uppercase tracking-widest">Baru Saja</span>
-                  </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-gray-700 font-bold mb-2">Siapa Namamu?</label>
+                        <input type="text" id="input-nama" placeholder="Tulis nama lengkapmu ya..." class="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-indigo-500 focus:outline-none text-lg">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-bold mb-2">Apa hal paling seru yang kamu pelajari tadi?</label>
+                        <textarea id="input-pesan" rows="3" placeholder="Ceritakan sedikit yuk..." class="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-indigo-500 focus:outline-none text-lg"></textarea>
+                    </div>
+                    <button onclick="kirimRefleksi()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-xl text-xl shadow-lg transform transition active:scale-95">
+                        <i class="fas fa-paper-plane mr-2"></i> Kirim Refleksi Saya
+                    </button>
                 </div>
-                <span className="text-2xl" title={mood?.label}>{mood?.emoji}</span>
-              </div>
-
-              <div className="space-y-3 text-sm">
-                <div className="p-2 bg-teal-50 rounded-lg">
-                  <p className="text-[10px] font-bold text-teal-600 uppercase mb-1">Paham:</p>
-                  <p className="text-slate-700 italic">"{item.paham || '-'}"</p>
-                </div>
-                <div className="p-2 bg-yellow-50 rounded-lg">
-                  <p className="text-[10px] font-bold text-yellow-600 uppercase mb-1">Bingung:</p>
-                  <p className="text-slate-700 italic">"{item.tidakPaham || '-'}"</p>
-                </div>
-                <div className="p-2 bg-blue-50 rounded-lg">
-                  <p className="text-[10px] font-bold text-blue-600 uppercase mb-1">Saran:</p>
-                  <p className="text-slate-700">"{item.saran || '-'}"</p>
-                </div>
-                <div className="pt-2 border-t flex items-center gap-2 text-pink-500 font-medium italic">
-                  <MessageCircle size={14} /> "{item.pesanPositif}"
-                </div>
-              </div>
             </div>
-          );
-        })}
-        {submissions.length === 0 && (
-          <div className="col-span-full py-20 text-center text-slate-400">
-            Belum ada anak yang mengisi refleksi hari ini.
-          </div>
-        )}
-      </div>
-    </div>
-  );
+        </div>
 
-  const renderThanks = () => (
-    <div className="flex flex-col items-center justify-center min-h-screen text-center p-6 bg-green-50">
-      <div className="w-24 h-24 bg-green-100 text-green-500 rounded-full flex items-center justify-center mb-6">
-        <CheckCircle2 size={48} />
-      </div>
-      <h1 className="text-2xl font-bold text-green-700 mb-2">Berhasil Terkirim!</h1>
-      <p className="text-green-600 mb-8">Terima kasih ya sudah jujur dan semangat belajarnya hari ini. Ibu Naswa bangga pada kalian!</p>
-      <button 
-        onClick={() => {
-          setFormData({ nama: '', mood: '', paham: '', tidakPaham: '', saran: '', pesanPositif: '' });
-          setView('home');
-        }}
-        className="px-8 py-3 bg-green-500 text-white rounded-xl font-bold"
-      >
-        Selesai
-      </button>
-    </div>
-  );
+        <!-- Bagian GURU (Dashboard) -->
+        <div id="view-guru" class="hidden space-y-6">
+            <div class="text-center mb-8">
+                <h1 class="header-font text-3xl text-indigo-800">Laporan Refleksi Guru 👩‍🏫</h1>
+                <p class="text-gray-600">Melihat kondisi perasaan anak-anak hari ini</p>
+            </div>
 
-  return (
-    <div className="min-h-screen bg-pink-50 font-sans selection:bg-pink-200">
-      {view === 'home' && renderHome()}
-      {view === 'form' && renderForm()}
-      {view === 'admin' && renderAdmin()}
-      {view === 'thanks' && renderThanks()}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm text-center border-b-4 border-green-500">
+                    <h3 class="text-sm uppercase text-gray-500 font-bold">Total Senang</h3>
+                    <p id="stat-senang" class="text-4xl font-bold text-green-600">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm text-center border-b-4 border-yellow-500">
+                    <h3 class="text-sm uppercase text-gray-500 font-bold">Total Biasa</h3>
+                    <p id="stat-biasa" class="text-4xl font-bold text-yellow-600">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm text-center border-b-4 border-red-500">
+                    <h3 class="text-sm uppercase text-gray-500 font-bold">Total Sedih</h3>
+                    <p id="stat-sedih" class="text-4xl font-bold text-red-600">0</p>
+                </div>
+            </div>
+
+            <div class="glass-morphism p-6 shadow-lg overflow-hidden">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="font-bold text-xl text-gray-800">Daftar Refleksi Siswa</h2>
+                    <button onclick="hapusSemuaData()" class="text-red-500 hover:text-red-700 text-sm font-bold">
+                        <i class="fas fa-trash-alt mr-1"></i> Hapus Semua Data
+                    </button>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50">
+                                <th class="p-4 border-b font-bold text-gray-600">Waktu</th>
+                                <th class="p-4 border-b font-bold text-gray-600">Nama Siswa</th>
+                                <th class="p-4 border-b font-bold text-gray-600">Perasaan</th>
+                                <th class="p-4 border-b font-bold text-gray-600">Pesan/Refleksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabel-hasil">
+                            <!-- Data akan muncul di sini -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="no-data" class="text-center py-10 text-gray-400">
+                    Belum ada siswa yang mengisi.
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Sukses -->
+        <div id="modal-sukses" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 z-50">
+            <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl">
+                <div class="text-7xl mb-4">🚀</div>
+                <h2 class="header-font text-2xl text-indigo-700 mb-2">Berhasil Terkirim!</h2>
+                <p class="text-gray-600 mb-6">Terima kasih sudah berbagi perasaanmu hari ini. Kamu hebat!</p>
+                <button onclick="tutupModal()" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl">Sama-sama!</button>
+            </div>
+        </div>
+
     </div>
-  );
-}
+
+    <!-- Firebase Script (Opsional, saat ini menggunakan LocalStorage untuk demo langsung) -->
+    <script>
+        // State Management
+        let selectedEmoji = "";
+        let dataRefleksi = JSON.parse(localStorage.getItem('refleksi_kelas_5')) || [];
+
+        // Inisialisasi Tampilan
+        window.onload = () => {
+            updateDashboard();
+        };
+
+        function selectEmoji(emoji, element) {
+            selectedEmoji = emoji;
+            // Reset selection
+            document.querySelectorAll('.emoji-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            // Add selection to clicked
+            element.classList.add('selected');
+        }
+
+        function switchTab(view) {
+            const btnSiswa = document.getElementById('tab-siswa');
+            const btnGuru = document.getElementById('tab-guru');
+            const viewSiswa = document.getElementById('view-siswa');
+            const viewGuru = document.getElementById('view-guru');
+
+            if (view === 'siswa') {
+                viewSiswa.classList.remove('hidden');
+                viewGuru.classList.add('hidden');
+                btnSiswa.className = "px-6 py-2 rounded-full bg-indigo-600 text-white font-bold shadow-lg";
+                btnGuru.className = "px-6 py-2 rounded-full bg-white text-gray-700 font-bold shadow-md";
+            } else {
+                viewSiswa.classList.add('hidden');
+                viewGuru.classList.remove('hidden');
+                btnGuru.className = "px-6 py-2 rounded-full bg-indigo-600 text-white font-bold shadow-lg";
+                btnSiswa.className = "px-6 py-2 rounded-full bg-white text-gray-700 font-bold shadow-md";
+                updateDashboard();
+            }
+        }
+
+        function kirimRefleksi() {
+            const nama = document.getElementById('input-nama').value.trim();
+            const pesan = document.getElementById('input-pesan').value.trim();
+
+            if (!selectedEmoji) {
+                showToast("Pilih emojimu dulu ya!");
+                return;
+            }
+            if (!nama) {
+                showToast("Tulis namamu dulu ya!");
+                return;
+            }
+
+            const payload = {
+                id: Date.now(),
+                waktu: new Date().toLocaleString('id-ID'),
+                nama: nama,
+                perasaan: selectedEmoji,
+                pesan: pesan || "Tidak ada pesan tambahan."
+            };
+
+            // Simpan Data
+            dataRefleksi.push(payload);
+            localStorage.setItem('refleksi_kelas_5', JSON.stringify(dataRefleksi));
+
+            // Reset Form
+            document.getElementById('input-nama').value = "";
+            document.getElementById('input-pesan').value = "";
+            document.querySelectorAll('.emoji-card').forEach(c => c.classList.remove('selected'));
+            selectedEmoji = "";
+
+            // Tampilkan Modal Sukses
+            document.getElementById('modal-sukses').classList.remove('hidden');
+        }
+
+        function updateDashboard() {
+            const tabel = document.getElementById('tabel-hasil');
+            const noData = document.getElementById('no-data');
+            const statSenang = document.getElementById('stat-senang');
+            const statBiasa = document.getElementById('stat-biasa');
+            const statSedih = document.getElementById('stat-sedih');
+
+            tabel.innerHTML = "";
+            
+            let countSenang = 0;
+            let countBiasa = 0;
+            let countSedih = 0;
+
+            if (dataRefleksi.length === 0) {
+                noData.classList.remove('hidden');
+            } else {
+                noData.classList.add('hidden');
+                // Urutkan data terbaru di atas
+                [...dataRefleksi].reverse().forEach(item => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-gray-50 transition";
+                    
+                    let emojiIcon = "😊";
+                    let colorClass = "text-green-600";
+                    if (item.perasaan === 'biasa') { emojiIcon = "😐"; colorClass = "text-yellow-600"; countBiasa++; }
+                    else if (item.perasaan === 'sedih') { emojiIcon = "😢"; colorClass = "text-red-600"; countSedih++; }
+                    else { countSenang++; }
+
+                    tr.innerHTML = `
+                        <td class="p-4 border-b text-xs text-gray-400">${item.waktu}</td>
+                        <td class="p-4 border-b font-bold text-gray-800">${item.nama}</td>
+                        <td class="p-4 border-b ${colorClass} text-xl">${emojiIcon}</td>
+                        <td class="p-4 border-b text-gray-600 italic">"${item.pesan}"</td>
+                    `;
+                    tabel.appendChild(tr);
+                });
+            }
+
+            statSenang.innerText = countSenang;
+            statBiasa.innerText = countBiasa;
+            statSedih.innerText = countSedih;
+        }
+
+        function tutupModal() {
+            document.getElementById('modal-sukses').classList.add('hidden');
+        }
+
+        function hapusSemuaData() {
+            if (confirm("Apakah Bapak/Ibu Guru yakin ingin menghapus semua data hari ini?")) {
+                dataRefleksi = [];
+                localStorage.setItem('refleksi_kelas_5', JSON.stringify(dataRefleksi));
+                updateDashboard();
+            }
+        }
+
+        function showToast(text) {
+            // Sederhana saja menggunakan native browser info untuk anak-anak
+            alert(text);
+        }
+    </script>
+</body>
+</html>
